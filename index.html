@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>صوت - تحويل النص إلى كلام احترافي (ONNX VITS)</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Cairo -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Tailwind Configuration -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff', 100: '#dbeafe', 400: '#60a5fa', 500: '#3b82f6',
+                            600: '#2563eb', 700: '#1d4ed8', 900: '#1e3a8a', 950: '#172554',
+                        },
+                        dark: {
+                            bg: '#0f172a', card: '#1e293b', border: '#334155',
+                        }
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'shimmer': 'shimmer 2s infinite linear',
+                    },
+                    keyframes: {
+                        shimmer: {
+                            '0%': { transform: 'translateX(-100%)' },
+                            '100%': { transform: 'translateX(100%)' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Custom CSS -->
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        textarea::-webkit-scrollbar-track { background: transparent; }
+
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 18px; width: 18px; border-radius: 50%;
+            background: #3b82f6; cursor: pointer; margin-top: -7px;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.5); transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px; cursor: pointer; background: #334155; border-radius: 2px;
+        }
+        input[type=range]:focus { outline: none; }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        audio { filter: invert(90%) hue-rotate(180deg); width: 100%; height: 40px; outline: none; }
+    </style>
+</head>
+<body class="bg-dark-bg text-slate-200 min-h-screen flex flex-col selection:bg-brand-500 selection:text-white antialiased relative overflow-x-hidden">
+
+    <!-- Background Glow Effects -->
+    <div class="fixed top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-brand-600/20 blur-[120px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-purple-600/10 blur-[120px] pointer-events-none z-0"></div>
+
+    <!-- Header -->
+    <header class="w-full border-b border-dark-border bg-dark-bg/80 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 flex items-center justify-center shadow-lg shadow-brand-500/30">
+                    <i data-lucide="waves" class="text-white w-6 h-6"></i>
+                </div>
+                <h1 class="text-2xl font-bold tracking-tight text-white">صوت<span class="text-brand-500">.</span></h1>
+            </div>
+            <div class="flex items-center gap-4 text-sm text-slate-400">
+                <span class="hidden sm:inline-flex items-center gap-1 bg-dark-card px-3 py-1 rounded-full border border-dark-border">
+                    <span id="engineStatusIndicator" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                    محرك ONNX Web
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12 z-10 relative">
+        
+        <div class="text-center max-w-3xl mx-auto mb-12">
+            <h2 class="text-4xl md:text-5xl font-extrabold text-white mb-4 leading-tight">
+                حول نصوصك إلى <span class="text-transparent bg-clip-text bg-gradient-to-l from-brand-400 to-brand-600">صوت بشري طبيعي</span>
+            </h2>
+            <p class="text-lg text-slate-400">
+                أداة احترافية تعتمد على الذكاء الاصطناعي (VITS ONNX). تعمل بالكامل داخل متصفحك لضمان السرعة والخصوصية التامة، دون الحاجة لخوادم خارجية.
+            </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- Sidebar / Settings -->
+            <aside class="lg:col-span-4 order-2 lg:order-1">
+                <div class="glass-panel rounded-2xl p-6 shadow-xl">
+                    <div class="flex items-center gap-2 mb-6 border-b border-dark-border pb-4">
+                        <i data-lucide="sliders-horizontal" class="w-5 h-5 text-brand-400"></i>
+                        <h3 class="text-lg font-bold text-white">إعدادات الصوت</h3>
+                    </div>
+
+                    <!-- Voice Selection -->
+                    <div class="mb-6">
+                        <label class="block text-sm font-medium text-slate-300 mb-2">النموذج الصوتي (VITS Model)</label>
+                        <div class="w-full bg-dark-bg border border-dark-border rounded-lg px-4 py-3 text-sm text-slate-200 flex items-center justify-between opacity-90">
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="user" class="w-4 h-4 text-slate-400"></i>
+                                <span>العربية - خليل (عبر الخادم الوسيط)</span>
+                            </div>
+                            <span class="text-xs bg-dark-border px-2 py-1 rounded text-slate-300">ONNX</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-2">يتم جلب النموذج وتخزينه محلياً في ذاكرة المتصفح (Cache) لتسريع العمليات القادمة.</p>
+                    </div>
+
+                    <!-- Speed Slider -->
+                    <div class="mb-6">
+                        <div class="flex justify-between items-center mb-2">
+                            <label for="speed" class="text-sm font-medium text-slate-300 flex items-center gap-2">
+                                <i data-lucide="gauge" class="w-4 h-4 text-slate-400"></i>
+                                سرعة التحدث
+                            </label>
+                            <span id="speedValue" class="text-sm font-bold text-brand-400 bg-brand-500/10 px-2 py-0.5 rounded">1.0x</span>
+                        </div>
+                        <input type="range" id="speed" min="0.5" max="2.0" step="0.1" value="1.0">
+                    </div>
+                    
+                    <!-- Info Alert -->
+                    <div class="mt-8 bg-brand-900/30 border border-brand-700/50 rounded-lg p-4 flex gap-3 items-start">
+                        <i data-lucide="shield-check" class="w-5 h-5 text-emerald-400 shrink-0 mt-0.5"></i>
+                        <p class="text-xs text-brand-100/80 leading-relaxed">
+                            <strong>آمن وسريع:</strong> يتم تشغيل النموذج بالكامل داخل المتصفح. الخادم الوسيط يستخدم فقط لتجاوز حظر CORS وتحميل ملفات النموذج لمرة واحدة.
+                        </p>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Workspace -->
+            <div class="lg:col-span-8 order-1 lg:order-2 flex flex-col gap-6">
+                
+                <!-- Text Input Area -->
+                <div class="glass-panel rounded-2xl p-1 shadow-xl relative group transition-all duration-300 focus-within:ring-2 focus-within:ring-brand-500/50">
+                    <div class="bg-dark-bg rounded-xl relative overflow-hidden">
+                        <div class="absolute top-4 right-4 text-slate-500">
+                            <i data-lucide="quote" class="w-5 h-5 opacity-50"></i>
+                        </div>
+                        <textarea id="textInput" rows="7" 
+                            class="w-full bg-transparent text-slate-100 p-6 pt-12 text-lg resize-y focus:outline-none placeholder-slate-600 leading-relaxed"
+                            placeholder="أدخل النص العربي هنا (يفضل استخدام التشكيل لنتائج أفضل)...">مَرْحَبَاً بِكُمْ فِي أَدَاةِ صَوْت، لِتَحْوِيلِ النَّصِ إِلَى كَلَامٍ بِاسْتِخْدَامِ الذَّكَاءِ الاِصْطِنَاعِي.</textarea>
+                        
+                        <div class="absolute bottom-4 left-4 bg-dark-card/80 backdrop-blur border border-dark-border px-3 py-1 rounded-full text-xs font-medium text-slate-400 flex items-center gap-1.5">
+                            <span id="charCount" class="text-white">0</span> حرف
+                        </div>
+                        
+                        <button id="clearBtn" class="absolute bottom-4 right-4 text-slate-500 hover:text-red-400 transition-colors" title="مسح النص">
+                            <i data-lucide="trash-2" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Action & Progress Area -->
+                <div class="flex flex-col gap-4">
+                    
+                    <!-- Progress Bar -->
+                    <div id="progressContainer" class="hidden w-full bg-dark-card rounded-xl p-4 border border-dark-border shadow-lg">
+                        <div class="flex justify-between items-center mb-2">
+                            <span id="progressStatus" class="text-sm font-medium text-brand-400 flex items-center gap-2">
+                                <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
+                                <span id="progressText">جاري التحضير...</span>
+                            </span>
+                            <span id="progressPercent" class="text-sm font-bold text-slate-300">0%</span>
+                        </div>
+                        <div class="w-full bg-dark-bg rounded-full h-2.5 overflow-hidden">
+                            <div id="progressBar" class="bg-gradient-to-r from-brand-600 to-brand-400 h-2.5 rounded-full transition-all duration-300 w-0"></div>
+                        </div>
+                    </div>
+
+                    <!-- Generate Button -->
+                    <button id="generateBtn" disabled class="w-full relative group overflow-hidden bg-brand-600 hover:bg-brand-500 text-white font-bold text-lg py-4 px-8 rounded-xl shadow-lg shadow-brand-600/20 transition-all duration-300 disabled:opacity-70 disabled:cursor-not-allowed hover:-translate-y-0.5 active:translate-y-0">
+                        <div class="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:animate-shimmer"></div>
+                        <span class="relative flex items-center justify-center gap-3">
+                            <i data-lucide="mic" class="w-6 h-6 btn-icon hidden"></i>
+                            <span class="btn-text">جاري تحميل النموذج...</span>
+                            <i data-lucide="loader-2" class="w-6 h-6 animate-spin btn-spinner"></i>
+                        </span>
+                    </button>
+                </div>
+
+                <!-- Result Area -->
+                <div id="resultContainer" class="hidden glass-panel rounded-2xl p-6 shadow-xl border border-brand-500/30 bg-brand-900/10 transform transition-all duration-500 translate-y-4 opacity-0">
+                    <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                        <i data-lucide="headphones" class="w-5 h-5 text-brand-400"></i>
+                        النتيجة
+                    </h3>
+                    
+                    <div class="flex flex-col sm:flex-row items-center gap-4">
+                        <div class="flex-grow w-full bg-dark-bg rounded-xl p-2 border border-dark-border shadow-inner">
+                            <audio id="audioPlayer" controls class="w-full"></audio>
+                        </div>
+                        <button id="downloadBtn" class="w-full sm:w-auto flex items-center justify-center gap-2 bg-dark-card hover:bg-slate-700 border border-dark-border text-white py-3 px-6 rounded-xl transition-colors duration-200 shrink-0">
+                            <i data-lucide="download" class="w-5 h-5"></i>
+                            <span>تحميل WAV</span>
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- INLINE WEB WORKER SCRIPT -->
+    <script id="onnx-worker" type="javascript/worker">
+        importScripts('https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js');
+        
+        ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/';
+        ort.env.wasm.numThreads = 1;
+
+        let session = null;
+        let config = null;
+        let sampleRate = 22050;
+
+        // دالة جلب البيانات مع دعم التخزين المؤقت (Cache API) ومتابعة التقدم
+        async function fetchWithCacheAndProgress(url, onProgress, type = 'arrayBuffer') {
+            let cache = null;
+            const cacheName = 'sawt-vits-models-v1';
+            
+            try {
+                cache = await caches.open(cacheName);
+                const cachedResponse = await cache.match(url);
+                if (cachedResponse) {
+                    onProgress(1); // 100%
+                    return type === 'json' ? await cachedResponse.json() : await cachedResponse.arrayBuffer();
+                }
+            } catch (e) {
+                console.warn("Cache API not available or failed", e);
+            }
+
+            // استخدام Cloudflare Worker Proxy لجلب البيانات
+            const response = await fetch(url, {
+                mode: 'cors',
+                headers: {
+                    'Accept': type === 'json' ? 'application/json' : '*/*'
+                }
+            });
+
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+
+            // معالجة ملفات JSON (Config)
+            if (type === 'json') {
+                const data = await response.json();
+                if (cache) {
+                    try {
+                        await cache.put(url, new Response(JSON.stringify(data), { 
+                            headers: { 'Content-Type': 'application/json' } 
+                        }));
+                    } catch (e) {}
+                }
+                return data;
+            }
+
+            // معالجة ملفات ArrayBuffer (Model) مع شريط التقدم
+            const contentLength = response.headers.get('content-length') || response.headers.get('x-content-length');
+            // الحجم التقريبي لنموذج خليل هو 19.5 ميجابايت في حال لم يرسل الخادم الوسيط Content-Length
+            const total = contentLength ? parseInt(contentLength, 10) : 19500000; 
+            let loaded = 0;
+            
+            const reader = response.body.getReader();
+            const chunks = [];
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                chunks.push(value);
+                loaded += value.length;
+                onProgress(Math.min(loaded / total, 1));
+            }
+
+            const arrayBuffer = new Uint8Array(loaded);
+            let position = 0;
+            for (let chunk of chunks) {
+                arrayBuffer.set(chunk, position);
+                position += chunk.length;
+            }
+
+            const finalBuffer = arrayBuffer.buffer;
+
+            // تخزين النموذج في Cache API
+            if (cache) {
+                try {
+                    await cache.put(url, new Response(finalBuffer, { 
+                        headers: { 
+                            'Content-Type': 'application/octet-stream',
+                            'Content-Length': loaded.toString()
+                        } 
+                    }));
+                } catch (e) {}
+            }
+
+            return finalBuffer;
+        }
+
+        async function initEngine(modelUrl, configUrl) {
+            try {
+                postMessage({ type: 'progress', percent: 5, text: 'جاري التحقق من الذاكرة المخبأة...' });
+                
+                // 1. تحميل ملف الـ Config / Tokens عبر الخادم الوسيط
+                postMessage({ type: 'progress', percent: 10, text: 'جاري تحميل خريطة الحروف (Tokens)...' });
+                config = await fetchWithCacheAndProgress(configUrl, () => {}, 'json');
+                sampleRate = config.audio?.sample_rate || 22050;
+
+                // 2. تحميل نموذج ONNX عبر الخادم الوسيط
+                postMessage({ type: 'progress', percent: 20, text: 'جاري جلب النموذج عبر الخادم الوسيط...' });
+                const modelBuffer = await fetchWithCacheAndProgress(modelUrl, (p) => {
+                    postMessage({ type: 'progress', percent: 20 + Math.round(p * 50), text: 'جاري تنزيل النموذج وتخزينه محلياً...' });
+                }, 'arrayBuffer');
+
+                // 3. تهيئة ONNX Runtime Session
+                postMessage({ type: 'progress', percent: 80, text: 'جاري تهيئة محرك WebAssembly...' });
+                session = await ort.InferenceSession.create(modelBuffer, { executionProviders: ['wasm'] });
+                
+                postMessage({ type: 'ready' });
+            } catch (error) {
+                postMessage({ type: 'error', message: error.message });
+            }
+        }
+
+        function textToSequence(text) {
+            const idMap = config.phoneme_id_map;
+            let sequence = [];
+            const padToken = 0; 
+            
+            sequence.push(padToken);
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                let ids = idMap[char];
+                if (!ids && idMap[char + ' ']) ids = idMap[char + ' '];
+                if (ids) sequence.push(...ids);
+                sequence.push(padToken);
+            }
+            return sequence;
+        }
+
+        async function generateAudio(text, speed) {
+            try {
+                postMessage({ type: 'progress', percent: 90, text: 'جاري المعالجة العصبية وتوليد الصوت...' });
+                
+                const sequence = textToSequence(text);
+                const seqLen = sequence.length;
+
+                const inputTensor = new ort.Tensor('int64', BigInt64Array.from(sequence.map(BigInt)), [1, seqLen]);
+                const inputLengthsTensor = new ort.Tensor('int64', new BigInt64Array([BigInt(seqLen)]), [1]);
+                const lengthScale = 1.0 / parseFloat(speed);
+                const scalesTensor = new ort.Tensor('float32', new Float32Array([0.667, lengthScale, 0.8]), [3]);
+
+                const feeds = {
+                    input: inputTensor,
+                    input_lengths: inputLengthsTensor,
+                    scales: scalesTensor
+                };
+
+                const results = await session.run(feeds);
+                const audioData = results.output.data; 
+                
+                postMessage({ type: 'done', audioData: audioData, sampleRate: sampleRate });
+            } catch (error) {
+                postMessage({ type: 'error', message: error.message });
+            }
+        }
+
+        onmessage = async (e) => {
+            const data = e.data;
+            if (data.action === 'init') {
+                await initEngine(data.modelUrl, data.configUrl);
+            } else if (data.action === 'generate') {
+                await generateAudio(data.text, data.speed);
+            }
+        };
+    </script>
+
+    <!-- Main JavaScript Logic -->
+    <script type="module">
+        window.lucide.createIcons();
+
+        // --- DOM Elements ---
+        const textInput = document.getElementById('textInput');
+        const charCount = document.getElementById('charCount');
+        const clearBtn = document.getElementById('clearBtn');
+        const speedSlider = document.getElementById('speed');
+        const speedValue = document.getElementById('speedValue');
+        const generateBtn = document.getElementById('generateBtn');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressPercent = document.getElementById('progressPercent');
+        const progressText = document.getElementById('progressText');
+        const resultContainer = document.getElementById('resultContainer');
+        const audioPlayer = document.getElementById('audioPlayer');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const engineStatusIndicator = document.getElementById('engineStatusIndicator');
+
+        // --- Proxy & Model URLs ---
+        const PROXY_URL = 'https://sadai-proxy.safealigoog.workers.dev/';
+        const TARGET_MODEL_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/ar/ar_JO/khalil/low/ar_JO-khalil-low.onnx';
+        const TARGET_CONFIG_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/ar/ar_JO/khalil/low/ar_JO-khalil-low.onnx.json';
+
+        const MODEL_URL = PROXY_URL + TARGET_MODEL_URL;
+        const CONFIG_URL = PROXY_URL + TARGET_CONFIG_URL;
+
+        // --- State ---
+        let worker = null;
+        let isEngineReady = false;
+        let isProcessing = false;
+        let currentAudioBlob = null;
+
+        // --- Helper: Float32Array to WAV Blob ---
+        function encodeWAV(samples, sampleRate) {
+            const buffer = new ArrayBuffer(44 + samples.length * 2);
+            const view = new DataView(buffer);
+            
+            const writeString = (view, offset, string) => {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            };
+
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + samples.length * 2, true);
+            writeString(view, 8, 'WAVE');
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeString(view, 36, 'data');
+            view.setUint32(40, samples.length * 2, true);
+
+            let offset = 44;
+            for (let i = 0; i < samples.length; i++, offset += 2) {
+                let s = Math.max(-1, Math.min(1, samples[i]));
+                view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            }
+
+            return new Blob([view], { type: 'audio/wav' });
+        }
+
+        // --- Setup Inline Web Worker ---
+        function initWorker() {
+            if (worker) return;
+            
+            const workerScript = document.getElementById('onnx-worker').textContent;
+            const blob = new Blob([workerScript], { type: 'application/javascript' });
+            worker = new Worker(URL.createObjectURL(blob));
+
+            worker.onmessage = (e) => {
+                const data = e.data;
+                
+                if (data.type === 'progress') {
+                    updateProgress(data.percent, data.text);
+                } 
+                else if (data.type === 'ready') {
+                    isEngineReady = true;
+                    engineStatusIndicator.classList.replace('bg-slate-500', 'bg-emerald-500');
+                    engineStatusIndicator.classList.add('animate-pulse-fast');
+                    
+                    // تفعيل زر التوليد بعد انتهاء التحميل
+                    setUIState('idle');
+                } 
+                else if (data.type === 'done') {
+                    const wavBlob = encodeWAV(data.audioData, data.sampleRate);
+                    currentAudioBlob = wavBlob;
+                    
+                    const audioUrl = URL.createObjectURL(wavBlob);
+                    audioPlayer.src = audioUrl;
+                    
+                    showResult();
+                    setUIState('idle');
+                    audioPlayer.play().catch(e => console.log("Auto-play prevented by browser"));
+                } 
+                else if (data.type === 'error') {
+                    console.error("ONNX Error:", data.message);
+                    alert("حدث خطأ أثناء المعالجة: " + data.message);
+                    setUIState('idle');
+                }
+            };
+        }
+
+        // --- UI Interactions ---
+
+        textInput.addEventListener('input', () => {
+            charCount.textContent = textInput.value.length;
+        });
+
+        clearBtn.addEventListener('click', () => {
+            textInput.value = '';
+            charCount.textContent = '0';
+            textInput.focus();
+        });
+
+        speedSlider.addEventListener('input', (e) => {
+            speedValue.textContent = `${parseFloat(e.target.value).toFixed(1)}x`;
+        });
+
+        downloadBtn.addEventListener('click', () => {
+            if (currentAudioBlob) {
+                const url = URL.createObjectURL(currentAudioBlob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = `sawt_audio_${Date.now()}.wav`;
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+            }
+        });
+
+        generateBtn.addEventListener('click', () => {
+            if (!isEngineReady) return;
+
+            const text = textInput.value.trim();
+            if (!text) {
+                textInput.parentElement.classList.add('ring-2', 'ring-red-500');
+                setTimeout(() => textInput.parentElement.classList.remove('ring-2', 'ring-red-500'), 1000);
+                return;
+            }
+
+            setUIState('processing');
+            hideResult();
+            
+            progressContainer.classList.remove('hidden');
+            updateProgress(0, 'جاري تحضير النص...');
+
+            worker.postMessage({
+                action: 'generate',
+                text: text,
+                speed: speedSlider.value
+            });
+        });
+
+        // --- UI State Management ---
+
+        function setUIState(state) {
+            const btnIcon = generateBtn.querySelector('.btn-icon');
+            const btnText = generateBtn.querySelector('.btn-text');
+            const btnSpinner = generateBtn.querySelector('.btn-spinner');
+
+            if (state === 'loading_engine') {
+                generateBtn.disabled = true;
+                btnIcon.classList.add('hidden');
+                btnText.textContent = 'جاري تحميل النموذج...';
+                btnSpinner.classList.remove('hidden');
+            } else if (state === 'processing') {
+                isProcessing = true;
+                generateBtn.disabled = true;
+                btnIcon.classList.add('hidden');
+                btnText.textContent = 'جاري التوليد...';
+                btnSpinner.classList.remove('hidden');
+            } else if (state === 'idle') {
+                isProcessing = false;
+                generateBtn.disabled = false;
+                btnIcon.classList.remove('hidden');
+                btnText.textContent = 'توليد الصوت';
+                btnSpinner.classList.add('hidden');
+                progressContainer.classList.add('hidden');
+            }
+        }
+
+        function updateProgress(percent, text) {
+            progressBar.style.width = `${percent}%`;
+            progressPercent.textContent = `${percent}%`;
+            if(text) progressText.textContent = text;
+        }
+
+        function showResult() {
+            resultContainer.classList.remove('hidden');
+            void resultContainer.offsetWidth; 
+            resultContainer.classList.remove('translate-y-4', 'opacity-0');
+            resultContainer.classList.add('translate-y-0', 'opacity-100');
+        }
+
+        function hideResult() {
+            resultContainer.classList.add('translate-y-4', 'opacity-0');
+            resultContainer.classList.remove('translate-y-0', 'opacity-100');
+            setTimeout(() => { if(!isProcessing) resultContainer.classList.add('hidden'); }, 500);
+        }
+
+        // --- Initialization on Load ---
+        window.addEventListener('DOMContentLoaded', () => {
+            charCount.textContent = textInput.value.length;
+            
+            // تهيئة المحرك وبدء التحميل من الخادم الوسيط فور فتح الصفحة
+            initWorker();
+            setUIState('loading_engine');
+            progressContainer.classList.remove('hidden');
+            
+            worker.postMessage({
+                action: 'init',
+                modelUrl: MODEL_URL,
+                configUrl: CONFIG_URL
+            });
+        });
+    </script>
+</body>
+</html>
